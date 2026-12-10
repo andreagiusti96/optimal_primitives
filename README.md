@@ -18,78 +18,46 @@ As an example, you can run directly the file “generate_optimal_primitives.py�
 
 ## Parameters 
 
-The parameters are not given by default and should be specified in the file “config.json” 
+Specify the motion model and its parameters in the selected configuration file.
 
+Missing required fields cause an error; unrecognized or model-inapplicable
+fields produce a warning. Types below describe the expected values; the loader
+does not validate their types or ranges. All fields are required unless marked
+optional.
 
-**motion_model (string)** 
+| Name | Type | Used for models | Description |
+| --- | --- | --- | --- |
+| `motion_model` | string | All | Selects `ackermann`, `diff`, or `omni`. |
+| `grid_resolution` | number | All | Grid spacing; also determines the spatial threshold used to discard redundant trajectories. Unit: m. |
+| `stopping_threshold` | integer | All | Maximum consecutive wavefront iterations without a new trajectory for each starting heading and curvature. |
+| `max_wavefront_expansion` | integer | All | Maximum number of wavefront iterations for each starting heading and curvature. |
+| `num_of_headings` | integer | All | Number of discrete headings around a full turn. Use a multiple of 8; headings are not uniformly spaced. |
+| `num_of_curvatures` | integer or null | All | Optional; defaults to `null`. `null` or `0` disables the discrete catalog; `1` selects `[0.0]`; larger values create a symmetric catalog up to `0.95 / turning_radius` in magnitude. Even values are increased by one. See the model-specific note below. |
+| `curvature_tolerance` | number | All | Optional; defaults to `0.1`. Maximum absolute difference between a requested boundary curvature and the sampled boundary curvature; candidates exceeding it are rejected. Only checked when a target is specified. Unit: 1/m. |
+| `curvature_mode` | string | All | Optional; defaults to `strict`. During JSON export, `strict` raises an error if a trajectory boundary curvature is absent from the output catalog; any other value skips that trajectory. |
+| `max_vel` | number | All | Upper velocity bound. Omni applies it separately to both body-frame velocity components. Unit: m/s. |
+| `min_vel` | number | All | Lower velocity bound. Omni applies it separately to both body-frame velocity components. Unit: m/s. |
+| `max_lin_acc` | number | All | Maximum absolute linear acceleration. Omni applies it separately to both body-frame acceleration components. Unit: m/s^2. |
+| `max_ang_vel` | number | Diff, Omni | Maximum absolute angular velocity. Unit: rad/s. |
+| `max_ang_acc` | number | Diff, Omni | Maximum absolute angular acceleration. Unit: rad/s^2. |
+| `turning_radius` | number | Diff, Omni | Minimum turning radius, used in wavefront initialization and curvature discretization. For Ackermann it is derived as `wheelbase / tan(max_steer_ang)`; a supplied value is ignored. Unit: m. |
+| `wheelbase` | number | Ackermann | Distance between axles, used in the bicycle model and to derive the turning radius. Unit: m. |
+| `max_steer_ang` | number | Ackermann | Maximum absolute steering angle, used in the bicycle model and to derive the turning radius. Unit: rad. |
+| `max_steer_speed` | number | Ackermann | Maximum absolute steering rate. Unit: rad/s. |
 
-Note. The "motion_model" name is not used inside the code but is required if we test the motion primitives with “Nav2 smac planner “.    
+The discrete curvature catalog supplies start and end targets to trajectory
+generation. The Ackermann solver enforces supplied targets. The differential
+solver currently does not enforce them, and the Omni solver does not receive
+them; their resulting boundary curvatures are still checked against
+`curvature_tolerance`. When the catalog is disabled, no boundary targets are
+passed, although the differential solver still penalizes nonzero angular
+velocity at both boundaries. The output curvature catalog is built from
+generated trajectories, so its reported size may differ from the configured
+`num_of_curvatures`.
 
-The type of motion model used. Accepted values: 
-
-diff: Forward moving trajectories + rotation in place by a single angular bin 
-
-### TODO: Incorporate the following models: 
-
-ackermann: Only forward and reversing trajectories 
-omni: Forward moving trajectories + rotation in place by a single angular bin + sideways sliding motions 
-
- 
-**turning_radius (float)**
-
-The minimum turning radius of the robot (in meters).  
-
-**grid_resolution (float)**
-
-The resolution of the grid (in meters) used to create the lattice. If the grid resolution is too large proportionally to the turning radius then the generator will not return a good result. This should be the same as your costmap resolution. 
- 
-
-**stopping_threshold (float)**
-
-Number of consecutive iterations without a valid trajectory before stopping the search. A value too low may mean that you stop searching too early. A value too high will cause the search to take longer. Stopping after 5 iterations can produce the best results based on our experience. 
-
-**num_of_headings (int)**
-
-Number of discrete angular headings used. Due to the way discretization is done this number should be restricted to multiples of 8. Angles are not generated uniformly but instead generated in a way to facilitate straight lines. See angle discretization (below) for more details. We believe 16 headings is a good number for most use cases. 
- 
-**max_vel (float)**
-
-Maximum Longitudinal speed   
-
-**min_vel (float)**
-
-Minimium Longitudinal speed. Set to 0 to avoid backward driving.   
-
-**max_ang_vel (float)**
-
-Maximum Angular speed   
-
-**max_lin_acc (float)**
-
-Maximum Longitudinal acceleration   
-
-**max_ang_acc (float)**
-
-Maximum Angular acceleration   
-
-**curvature_enabled (bool)**
-
-Enable writing curvature as an additional dimension in each pose sample.
-
-**curvature_mode (string)**
-
-Curvature validation behavior. Accepted values:
-
-- strict: fail generation if curvature schema consistency checks fail
-- compatibility: continue with best-effort behavior for legacy/mismatched curvature data
-
-**curvature_fallback_policy (string)**
-
-Fallback policy when curvature cannot be computed reliably for a sample. Current supported value: zero.
-
-**curvature_min / curvature_max (float | null)**
-
-Optional bounds for curvature post-processing. Use null to disable explicit clamping.
+`curvature_weight`, `curvature_enabled`, `curvature_fallback_policy`,
+`curvature_min`, and `curvature_max` are not used by the current generator and
+produce warnings if supplied.
 
 
 ## Output file structure
