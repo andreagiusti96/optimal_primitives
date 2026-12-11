@@ -1,3 +1,15 @@
+# Filename: optimal_generator.py
+# Date last edit: 2026-12-11
+# Project: ARENA
+# Contents:
+# - Motion-model and trajectory-flip enumerations
+# - Curvature and heading catalogs
+# - Wave-front minimal-set generation
+# - Symmetry expansion across quadrants
+# - Motion-model-specific lattice augmentation
+
+"""Generate and augment the minimal ARENA motion-primitives lattice."""
+
 from collections import defaultdict
 from enum import Enum
 import warnings
@@ -13,6 +25,12 @@ from trajectory import Path, Trajectory, TrajectoryParameters
 from trajectory_generator import TrajectoryGenerator
 
 class OptimalGenerator:
+    """Build the complete motion-primitives lattice for a configured robot model.
+
+    The generator discretizes headings and optional boundary curvatures, searches
+    reachable end poses on successive wave fronts, removes redundant trajectories,
+    and expands the quadrant-one result through symmetry and motion-model additions.
+    """
 
     class MotionModel(Enum):
         """An Enum used for determining the motion model to use."""
@@ -29,6 +47,13 @@ class OptimalGenerator:
         BOTH = 3
 
     def __init__(self, config: dict):
+        """Initialize the lattice generator from a validated configuration.
+
+        Parameters
+        ----------
+        config : dict
+            Robot motion model, grid, heading, velocity, and curvature settings.
+        """
         self.trajectory_generator = TrajectoryGenerator(config)
         self.grid_resolution = config['grid_resolution']
         self.turning_radius = config['turning_radius']

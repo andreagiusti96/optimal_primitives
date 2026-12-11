@@ -1,3 +1,15 @@
+# Filename: generate_optimal_primitives.py
+# Date last edit: 2026-12-11
+# Project: ARENA
+# Contents:
+# - Command-line argument parsing
+# - Configuration loading and validation
+# - Primitive lattice generation
+# - JSON output creation
+# - Primitive visualization export
+
+"""Command-line entry point for generating ARENA motion primitives."""
+
 import argparse
 from datetime import datetime
 import json
@@ -44,6 +56,18 @@ def handle_arg_parsing():
     return parser.parse_args()
 
 def validate_config(config: dict) -> None:
+    """Validate required and model-specific motion-primitives settings.
+
+    Parameters
+    ----------
+    config : dict
+        Parsed configuration dictionary.
+
+    Raises
+    ------
+    ValueError
+        If required fields are missing or the motion model is unsupported.
+    """
     motion_model = config.get('motion_model')
     if 'motion_model' not in config:
         raise ValueError('Missing required config field: motion_model')
@@ -161,6 +185,20 @@ def create_curvature_catalog(minimal_set_trajectories: dict) -> list:
     return sorted(curvatures)
 
 def create_header(config: dict, minimal_set_trajectories: dict) -> dict:
+    """Build the JSON header and lattice metadata for generated primitives.
+
+    Parameters
+    ----------
+    config : dict
+        Motion-model and lattice configuration.
+    minimal_set_trajectories : dict
+        Minimal trajectory set keyed by start heading.
+
+    Returns
+    -------
+    dict
+        Header containing version, generation date, metadata, and placeholders.
+    """
 
     header_dict = {
         'version': constants.VERSION,
@@ -184,6 +222,22 @@ def create_header(config: dict, minimal_set_trajectories: dict) -> dict:
     return header_dict
 
 def write_to_json(output_path: Path, minimal_set_trajectories: dict, config: dict):
+    """Serialize a minimal trajectory set to an ARENA primitives JSON file.
+
+    Parameters
+    ----------
+    output_path : pathlib.Path
+        Destination JSON file.
+    minimal_set_trajectories : dict
+        Minimal trajectory set keyed by start heading.
+    config : dict
+        Motion-model and lattice configuration.
+
+    Raises
+    ------
+    ValueError
+        If strict curvature mode contains a trajectory outside the lattice catalog.
+    """
 
     strict_mode = config.get('curvature_mode', 'strict') == 'strict'
 
