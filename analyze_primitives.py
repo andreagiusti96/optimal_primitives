@@ -348,11 +348,13 @@ primitives_path = r"outputs\ackermann_primitives_opt\ackermann_primitives_wcurv.
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_freevel_steerpen\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_freevel_steerpenlim\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_freevel_steerpenlim_boundvel\ackermann_primitives_wcurv.json"
+# primitives_path = r"outputs\ackermann_primitives_opt_multikf_freevel_steerpenlim_boundvel_wf3\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_constvel\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_constvel_steerpen\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_constvel_steerpenlim\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_constvel_steerpenlim_boundvel\ackermann_primitives_wcurv.json"
 
+primitives_path = r"outputs\forklift_primitives_classic\ackermann_primitives.json"
 
 analyzer = PrimitivesAnalyzer(primitives_path)
 
@@ -366,19 +368,19 @@ analyzer.print_primitives_summary(limit=20)
 
 has_curvature = analyzer.metadata.get('num_of_curvatures', 0) > 0
 
-# Few trajectories with heading and curvature
-analyzer.plot_primitive([0, 2], show_headings=True, show_curvature=has_curvature)
-
-# Multiple trajectories, no headings
-analyzer.plot_primitive(range(0, 5), show_curvature=has_curvature)
-analyzer.plot_primitive([11, 22, 225], show_curvature=has_curvature)
-analyzer.plot_primitive(range(0, 100), show_curvature=has_curvature)
-
 # Plot all trajectories
 analyzer.plot_primitive(show_curvature=has_curvature)
 
-# analyzer.plot_primitives_with(start_angle=0.0, final_x=0.15, final_y=[0.0,0.05,0.1], show_curvature=has_curvature)
-analyzer.plot_primitives_with(final_x=3.5, final_y=[1.5], start_angle=0.0, show_curvature=has_curvature)
+# Few trajectories with heading and curvature
+analyzer.plot_primitive([0, 2], show_headings=True, show_curvature=has_curvature)
+
+# # Multiple trajectories, no headings
+# analyzer.plot_primitive(range(0, 5), show_curvature=has_curvature)
+# analyzer.plot_primitive([11, 22, 225], show_curvature=has_curvature)
+# analyzer.plot_primitive(range(0, 100), show_curvature=has_curvature)
+
+analyzer.plot_primitives_with(start_angle=0.0, show_curvature=has_curvature)
+# analyzer.plot_primitives_with(final_x=3.5, final_y=[1.5], start_angle=0.0, show_curvature=has_curvature)
 
 
 # analyzer.plot_primitives_with(final_x=0.15, final_y=0.0, final_angle=0.0, start_angle=0.0)
@@ -386,7 +388,7 @@ analyzer.plot_primitives_with(final_x=3.5, final_y=[1.5], start_angle=0.0, show_
 # analyzer.plot_primitives_with(final_x=0.15, final_y=[0.0], show_curvature=True)
 # analyzer.plot_primitives_with(final_x=0.15, final_y=[0.0], start_angle=[0.46, 0.78, 1.1], show_curvature=has_curvature)
 # analyzer.plot_primitives_with(final_x=3.5, final_y=[0.0, 1.5, 3.5], show_curvature=has_curvature)
-analyzer.plot_primitives_with(final_x=3.5, final_y=[0.0, 1.5], start_angle=0.0, show_curvature=has_curvature)
+# analyzer.plot_primitives_with(final_x=3.5, final_y=[0.0, 1.5], start_angle=0.0, show_curvature=has_curvature)
 
 
 
