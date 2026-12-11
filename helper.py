@@ -125,3 +125,90 @@ def get_rotation_matrix(angle):
     """
     return np.array([[np.cos(angle), -np.sin(angle)],
                     [np.sin(angle), np.cos(angle)]])
+
+
+def compute_curvature_samples(xs, ys):
+    """
+    Compute signed curvature samples aligned with input pose samples.
+
+    Curvature is approximated as d(theta)/ds over consecutive samples.
+
+    Args:
+    xs, ys: array-like
+        Sampled trajectory state arrays of equal length.
+
+    Returns
+    -------
+    np.ndarray
+        Curvature values (1/m), same length as input arrays.
+
+    """
+    xs = np.asarray(xs, dtype=float)
+    ys = np.asarray(ys, dtype=float)
+
+    if xs.size != ys.size:
+        raise ValueError('xs and ys must have identical lengths')
+
+    if xs.size == 0:
+        return np.array([], dtype=float)
+
+    if xs.size == 1:
+        return np.array([0.0], dtype=float)
+
+    # Segement legth
+    dx = np.diff(xs)
+    dy = np.diff(ys)
+    ds = np.hypot(dx, dy)
+    curve_pos = np.cumsum(ds)   # Cumulative distance along the curve
+    curve_pos = np.insert(curve_pos, 0, 0.0)  # Add starting position
+    # deltas = np.vstack((dx, dy)).T
+
+    # Filter out segments that are too short to compute curvature
+    # select_steps = ds > ds.mean()/2
+    select_steps = ds > ds.mean()/4
+    select_steps = np.insert(select_steps, 0, True)  
+    select_positions = curve_pos[select_steps]
+    xs_select = xs[select_steps]
+    ys_select = ys[select_steps]
+    
+    # # interpolate trajectory to get equally scaped samples along the curve
+    # select_positions = np.linspace(0, curve_pos[-1], xs.size)
+    # xs_select = np.interp(select_positions, curve_pos, xs)
+    # ys_select = np.interp(select_positions, curve_pos, ys)
+    
+    dx_select = np.diff(xs_select)
+    dy_select = np.diff(ys_select)
+    ds_select = np.hypot(dx_select, dy_select)
+    
+    # Wrapped heading difference in [-pi, pi]
+    path_direction = np.arctan2(dy_select, dx_select)
+    dtheta = np.arctan2(np.sin(np.diff(path_direction)), np.cos(np.diff(path_direction)))
+    # dtheta = np.arctan2(np.cross(deltas[:-1], deltas[1:]), np.dot(deltas[:-1], deltas[1:].T).diagonal())
+
+    # Saturate dtheta to pi/2
+    dtheta = np.clip(dtheta, -np.pi/2, np.pi/2)
+
+    # Compute curvature as dtheta/ds
+    # Use one-sided difference for the endpoints and central difference for the interior points
+    machine_epsilon = 1e-9
+    kappas_select = np.zeros_like(xs_select)
+    kappas_select[0] = dtheta[0] / (ds_select[0] + machine_epsilon)  # Avoid division by zero
+    kappas_select[-1] = dtheta[-1] / (ds_select[-1] + machine_epsilon)  # Avoid division by zero
+    kappas_select[1:-1] = 2 * dtheta / (ds_select[:-1] + ds_select[1:] + machine_epsilon)  # Avoid division by zero
+
+    # Overwrite when ds is zero
+    non_valid = ds_select < machine_epsilon
+    non_valid = np.insert(non_valid, 0, non_valid[0])  # First point has no previous segment
+    # if any(non_valid):
+        # print(f"Warning: Zero segment length detected at indices {np.where(non_valid)[0]}. Setting curvature to 0.")    
+    kappas_select[non_valid] = 0.0
+    
+    # Resample curvature to match the original number of samples using linear interpolation    
+    # if not np.all(select_steps):
+    #     print(f"Warning: Some segments were too short to compute curvature. Indices: {np.where(~select_steps)[0]}")
+    # kappas = np.interp(curve_pos, curve_pos[select_steps], kappas_select)
+    
+    kappas = np.interp(curve_pos, select_positions, kappas_select)
+
+    return kappas
+

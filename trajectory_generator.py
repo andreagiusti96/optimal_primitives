@@ -1,3 +1,14 @@
+# Filename: trajectory_generator.py
+# Date last edit: 2026-12-11
+# Project: ARENA
+# Contents:
+# - Motion-model enumeration
+# - Geometry helpers for arcs and line segments
+# - OCP-backed sampled path creation
+# - Trajectory feasibility and boundary-curvature checks
+
+"""Generate sampled primitive paths for the configured ARENA motion model."""
+
 import logging
 from typing import Tuple, Union
 from enum import Enum
@@ -12,7 +23,7 @@ import omni_acc
 
 from casadi import *
 
-from helper import normalize_angle
+from helper import compute_curvature_samples, normalize_angle
 
 logger = logging.getLogger(__name__)
 
@@ -27,18 +38,27 @@ class TrajectoryGenerator:
         OMNI = 3
 
     def __init__(self, config: dict):
-        """Init TrajectoryGenerator using the user supplied config."""
+        """Initialize the trajectory generator from a validated configuration.
+
+        Parameters
+        ----------
+        config : dict
+            Motion-model and physical limits used to construct primitive paths.
+        """
         self.turning_radius = config['turning_radius']
         self.max_vel = config['max_vel']
         self.min_vel = config['min_vel']
-        self.max_ang_vel = config['max_ang_vel']
         self.max_lin_acc = config['max_lin_acc']
-        self.max_ang_acc = config['max_ang_acc']
+        self.curvature_tolerance = config.get('curvature_tolerance', 0.1)
         self.motion_model = self.MotionModel[config['motion_model'].upper()]
         if self.motion_model == self.MotionModel.ACKERMANN:
             self.wheelbase = config['wheelbase']
             self.max_steer_ang = config['max_steer_ang']
-
+            self.max_steer_speed = config['max_steer_speed']
+        else:
+            self.max_ang_vel = config['max_ang_vel']
+            self.max_ang_acc = config['max_ang_acc']
+    
     def _get_arc_point(
         self, trajectory_params: TrajectoryParameters, t: float
     ) -> Tuple[float, float, float]:
@@ -142,25 +162,33 @@ class TrajectoryGenerator:
         return start_point + t * (end_point - start_point)
 
     def _create_path(
-        self, x2: float, y2: float, end_angle: float, start_angle: float
+        self, x2: float, y2: float, end_angle: float, start_angle: float,
+        start_kappa: float = None, end_kappa: float = None,
     ) -> Path:
         """
         Create the full trajectory path from the given trajectory parameters.
 
-        Args
-        ----
-        trajectory_params: TrajectoryParameters
-            The parameters that describe the trajectory to create
-        primitive_resolution: float
-            The desired distance between sampled points along the line.
-            This value is not strictly adhered to as the path may not
-            be neatly divisible, however the spacing will be as close
-            as possible.
+        Parameters
+        ----------
+        x2 : float
+            Terminal x position in meters.
+        y2 : float
+            Terminal y position in meters.
+        end_angle : float
+            Terminal heading in radians.
+        start_angle : float
+            Initial heading in radians.
+        start_kappa : float, optional
+            Required initial geometric curvature in inverse meters.
+        end_kappa : float, optional
+            Required terminal geometric curvature in inverse meters.
 
         Returns
         -------
-        TrajectoryPath
-            The trajectory path described by the trajectory parameters
+        Path
+            The sampled trajectory path.
+        float
+            The total path length in meters.
 
         """
 
@@ -171,21 +199,45 @@ class TrajectoryGenerator:
             start_angle = start_angle_normalized
             end_angle = end_angle_normalized
 
-        current_X = vertcat(0.0,0.0,start_angle,0.0,0.0)
+        # set the initial state for the OCP
+        # X = [x, y, theta, v, w]
+        ref_vel = (self.max_vel + self.min_vel) * 0.0
+        current_X = vertcat(0.0,0.0,start_angle,ref_vel,0.0)
 
         if self.motion_model == self.MotionModel.ACKERMANN:
-            xs, ys, yaws, length = bicycle_acc.return_poses(x2, y2, end_angle, current_X, self.max_vel, self.min_vel, self.max_ang_vel, self.max_lin_acc, self.max_ang_acc, self.wheelbase, self.max_steer_ang)
+            xs, ys, yaws, kappas, length = bicycle_acc.return_poses(
+                x2, y2, end_angle, current_X, 
+                self.max_vel, self.min_vel, self.max_lin_acc,
+                self.wheelbase, self.max_steer_ang, self.max_steer_speed,
+                start_kappa, end_kappa)
+            
+            # Kept for debugging / regression tests: the same value can also be
+            # computed geometrically from the (x, y) samples.
+            # kappas = compute_curvature_samples(np.array(xs), np.array(ys))
             
         elif self.motion_model == self.MotionModel.DIFF:
-            xs, ys, yaws, length = unicycle_acc.return_poses(x2, y2, end_angle, current_X, self.max_vel, self.min_vel, self.max_ang_vel, self.max_lin_acc, self.max_ang_acc)
+            xs, ys, yaws, kappas, length = unicycle_acc.return_poses(
+                x2, y2, end_angle, current_X,
+                self.max_vel, self.min_vel, self.max_ang_vel,
+                self.max_lin_acc, self.max_ang_acc,
+                start_kappa, end_kappa)
+            
+            # Kept for debugging / regression tests: the same value can also be
+            # computed geometrically from the (x, y) samples.
+            # kappas = compute_curvature_samples(np.array(xs), np.array(ys))
 
         elif self.motion_model == self.MotionModel.OMNI:
-            current_X = vertcat(0.0,0.0,start_angle,0.0,0.0,0.0)
-            xs, ys, yaws, length = omni_acc.return_poses(x2, y2, end_angle, current_X, self.max_vel, self.min_vel, self.max_ang_vel, self.max_lin_acc, self.max_ang_acc)        
+            current_X = vertcat(current_X,0.0)
+            xs, ys, yaws, kappas, length = omni_acc.return_poses(
+                x2, y2, end_angle, current_X,
+                self.max_vel, self.min_vel, self.max_ang_vel,
+                self.max_lin_acc, self.max_ang_acc,
+                start_kappa, end_kappa)
 
         xs = np.array(xs)
         ys = np.array(ys)
         yaws = np.array(yaws)
+        kappas = np.array(kappas)
 
         # The last point may be slightly off due to rounding issues
         # so we correct the last point to be exactly the end point
@@ -196,7 +248,7 @@ class TrajectoryGenerator:
         ys[-1] = y2
         yaws[-1] = end_angle
 
-        return Path(xs, ys, yaws), length
+        return Path(xs, ys, yaws, kappas), length
 
     def _get_intersection_point(
         self, m1: float, c1: float, m2: float, c2: float
@@ -224,6 +276,7 @@ class TrajectoryGenerator:
 
         """
         def line1(x):
+            """Return the y coordinate on the first line at x."""
             return m1 * x + c1
 
         x_point = (c2 - c1) / (m1 - m2)
@@ -307,7 +360,8 @@ class TrajectoryGenerator:
             return False
         
     def _calculate_trajectory(
-        self, end_point: np.array, start_angle: float, end_angle: float
+        self, end_point: np.array, start_angle: float, end_angle: float,
+        start_kappa: float = None, end_kappa: float = None,
     ) -> Union[Trajectory, None]:
         """
         Calculate the parameters for a trajectory with the desired constraints.
@@ -337,6 +391,10 @@ class TrajectoryGenerator:
             The start angle of the trajectory in radians
         end_angle: float
             The end angle of the trajectory in radians
+        start_kappa: float, optional
+            Required initial geometric curvature in inverse meters
+        end_kappa: float, optional
+            Required terminal geometric curvature in inverse meters
 
         Returns
         -------
@@ -364,11 +422,16 @@ class TrajectoryGenerator:
             # return a circle with infinite radius
             if round(-m2 * x2 + y2, 5) == 0:
                 try:
-                    trajectory_path, trajectory_length = self._create_path(x2, y2, end_angle, start_angle)
+                    trajectory_path, trajectory_length = self._create_path(
+                        x2, y2, end_angle, start_angle, start_kappa, end_kappa,
+                    )
+                    if not self._boundary_curvature_ok(trajectory_path, start_kappa, end_kappa):
+                        return None
                     trajectory_parameters = TrajectoryParameters(
-                        turning_radius=0.0, end_point=end_point, 
+                        turning_radius=0.0, end_point=end_point,
                         start_angle=start_angle, end_angle=end_angle, left_turn=True,
-                        total_length=trajectory_length, straight_length=trajectory_length
+                        total_length=trajectory_length, straight_length=trajectory_length,
+                        target_start_kappa=start_kappa, target_end_kappa=end_kappa,
                     )
                     return Trajectory(trajectory_path, trajectory_parameters)
                 except:
@@ -379,11 +442,16 @@ class TrajectoryGenerator:
                 abs(start_angle) == np.pi / 2 and arc_end_point[0] == arc_start_point[0]
             ):
                 try:
-                    trajectory_path, trajectory_length = self._create_path(x2, y2, end_angle, start_angle)
+                    trajectory_path, trajectory_length = self._create_path(
+                        x2, y2, end_angle, start_angle, start_kappa, end_kappa,
+                    )
+                    if not self._boundary_curvature_ok(trajectory_path, start_kappa, end_kappa):
+                        return None
                     trajectory_parameters = TrajectoryParameters(
-                        turning_radius=0.0, end_point=end_point, 
+                        turning_radius=0.0, end_point=end_point,
                         start_angle=start_angle, end_angle=end_angle, left_turn=True,
-                        total_length=trajectory_length, straight_length=trajectory_length
+                        total_length=trajectory_length, straight_length=trajectory_length,
+                        target_start_kappa=start_kappa, target_end_kappa=end_kappa,
                     )
                     return Trajectory(trajectory_path, trajectory_parameters)
                 except:
@@ -419,146 +487,39 @@ class TrajectoryGenerator:
             )
             return None
 
-        # # Calculate distance between arc start point and intersection point
-        # dist_a = round(np.linalg.norm(arc_start_point - intersection_point), 5)
-
-        # # Calculate distance between arc end point and intersection point
-        # dist_b = round(np.linalg.norm(arc_end_point - intersection_point), 5)
-
-        # # Calculate the angle between start angle and end angle lines
-        # angle_between_lines = np.pi - abs(end_angle - start_angle)
-
-        # # The closer the arc start and end points are to the intersection point the
-        # # smaller the turning radius will be. However, we have a constraint on how
-        # # small this turning radius can get. To calculate the minimum allowed
-        # # distance we draw a right triangle with height equal to the constrained
-        # # radius and angle opposite the height leg as half the angle between the
-        # # start and end angle lines. The minimum valid distance is then the
-        # # base of this triangle.
-        # min_valid_distance = round(
-        #     self.turning_radius / np.tan(angle_between_lines / 2), 5
-        # )
-
-        # # Both the distance of p along line 2 and intersection point along
-        # # line 1 must be greater than the minimum valid distance
-        # if dist_a < min_valid_distance or dist_b < min_valid_distance:
-        #     logger.debug(
-        #         'No trajectory possible where radius is larger than '
-        #         + 'minimum turning radius'
-        #     )
-        #     return None
-
-        # if dist_a < dist_b:
-        #     # Find new point on line 2 that is equidistant away from
-        #     # intersection point as arc start point is on line 1
-        #     vec_line2 = arc_end_point - intersection_point
-        #     vec_line2 /= np.linalg.norm(vec_line2)
-        #     arc_end_point = intersection_point + dist_a * vec_line2
-
-        # elif dist_a > dist_b:
-        #     # Find new point on line 1 that is equidistant away from
-        #     # intersection point as arc end point is on line 2
-        #     vec_line1 = arc_start_point - intersection_point
-        #     vec_line1 /= np.linalg.norm(vec_line1)
-
-        #     arc_start_point = intersection_point + dist_b * vec_line1
-
-        # x1, y1 = arc_start_point
-        # x2, y2 = arc_end_point
-
-        # # Find intersection point of the perpindicular lines of line 1 and 2
-        # # that pass through arc start and arc end point respectively
-        # if m1 == 0:
-        #     # If line 1 has gradient 0 then it is the x-axis.
-
-        #     def perp_line2(x):
-        #         return -1 / m2 * (x - x2) + y2
-
-        #     circle_center = np.array([x1, perp_line2(x1)])
-        # elif m2 == 0:
-
-        #     def perp_line1(x):
-        #         return -1 / m1 * (x - x1) + y1
-
-        #     circle_center = np.array([x2, perp_line1(x2)])
-        # else:
-        #     perp_m1 = -1 / m1 if m1 != 0 else 0
-        #     perp_m2 = -1 / m2 if m2 != 0 else 0
-
-        #     circle_center = self._get_intersection_point(
-        #         perp_m1, -perp_m1 * x1 + y1, perp_m2, -perp_m2 * x2 + y2
-        #     )
-
-        # # The circles radius is the length from the center to arc start/end point
-        # # (both distances are the same)
-        # radius = np.linalg.norm(circle_center - arc_end_point).round(5)
-        # x_offset = circle_center[0].round(5)
-        # y_offset = circle_center[1].round(5)
-
-        # if radius < self.turning_radius:
-        #     logger.debug(
-        #         'Calculated circle radius is smaller than allowed turning '
-        #         + f'radius: r = {radius}, min_radius = {self.turning_radius}'
-        #     )
-        #     return None
-
         left_turn = self._is_left_turn(intersection_point, end_point)
 
         try:
-            trajectory_path, trajectory_length = self._create_path(x2, y2, end_angle, start_angle)
+            trajectory_path, trajectory_length = self._create_path(
+                x2, y2, end_angle, start_angle, start_kappa, end_kappa,
+            )
+            if not self._boundary_curvature_ok(trajectory_path, start_kappa, end_kappa):
+                return None
             trajectory_parameters = TrajectoryParameters(
-            turning_radius=self.turning_radius, end_point=end_point, 
-            start_angle=start_angle, end_angle=end_angle, left_turn=left_turn,
-            total_length=trajectory_length, straight_length=trajectory_length
+                turning_radius=self.turning_radius, end_point=end_point,
+                start_angle=start_angle, end_angle=end_angle, left_turn=left_turn,
+                total_length=trajectory_length, straight_length=trajectory_length,
+                target_start_kappa=start_kappa, target_end_kappa=end_kappa,
             )
             return Trajectory(trajectory_path, trajectory_parameters)
         except:
             return None
 
 
-    def generate_trajectory(
-        self,
-        end_point: np.array,
-        start_angle: float,
-        end_angle: float,
-        primitive_resolution: float,
-    ) -> Union[Trajectory, None]:
+    def _boundary_curvature_ok(
+        self, path: Path, start_kappa: float, end_kappa: float,
+    ) -> bool:
+        """Return True unless a curvature target was specified and the actual
+        boundary curvature deviates from it by more than ``curvature_tolerance``.
         """
-        Create a trajectory from (0,0, start_angle) to (end_point, end_angle).
+        if path is None or path.kappas is None:
+            return True
+        if start_kappa is not None:
+            if abs(float(path.kappas[0]) - start_kappa) > self.curvature_tolerance:
+                return False
+        if end_kappa is not None:
+            if abs(float(path.kappas[-1]) - end_kappa) > self.curvature_tolerance:
+                return False
+        return True
 
-        The trajectory will consist of a path that contains discrete points
-        that are spaced primitive_resolution apart.
-
-        Args
-        ----
-        end_point: np.array(2,)
-            The desired end point of the trajectory
-        start_angle: float
-            The start angle of the trajectory in radians
-        end_angle: float
-            The end angle of the trajectory in radians
-        primitive_resolution: float
-            The spacing between points along the trajectory
-
-        Returns
-        -------
-        Trajectory or None
-            If a valid trajectory exists then the Trajectory is returned,
-            otherwise None
-
-        """
-
-        #if (abs(start_angle - end_angle) >= np.pi):
-        #    if (end_angle < 0):
-        #        end_angle += np.pi
-        #    if (start_angle < 0):
-        #        start_angle += np.pi
-
-        trajectory = self._calculate_trajectory(
-            end_point, start_angle, end_angle
-        )
-
-        if trajectory is None:
-            return None
-
-        return trajectory
+    
