@@ -31,16 +31,16 @@ class TrajectoryGenerator:
         self.turning_radius = config['turning_radius']
         self.max_vel = config['max_vel']
         self.min_vel = config['min_vel']
-        self.max_ang_vel = config['max_ang_vel']
         self.max_lin_acc = config['max_lin_acc']
-        self.max_ang_acc = config['max_ang_acc']
-        self.curvature_weight = config.get('curvature_weight', 100.0)
         self.curvature_tolerance = config.get('curvature_tolerance', 0.1)
         self.motion_model = self.MotionModel[config['motion_model'].upper()]
         if self.motion_model == self.MotionModel.ACKERMANN:
             self.wheelbase = config['wheelbase']
             self.max_steer_ang = config['max_steer_ang']
             self.max_steer_speed = config['max_steer_speed']
+        else:
+            self.max_ang_vel = config['max_ang_vel']
+            self.max_ang_acc = config['max_ang_acc']
     
     def _get_arc_point(
         self, trajectory_params: TrajectoryParameters, t: float
@@ -183,9 +183,9 @@ class TrajectoryGenerator:
         if self.motion_model == self.MotionModel.ACKERMANN:
             xs, ys, yaws, kappas, length = bicycle_acc.return_poses(
                 x2, y2, end_angle, current_X, 
-                self.max_vel, self.min_vel, self.max_ang_vel, 
-                self.max_lin_acc, self.max_ang_acc, self.wheelbase, self.max_steer_ang, self.max_steer_speed,
-                start_kappa, end_kappa, self.curvature_weight)
+                self.max_vel, self.min_vel, self.max_lin_acc,
+                self.wheelbase, self.max_steer_ang, self.max_steer_speed,
+                start_kappa, end_kappa)
             
             # Kept for debugging / regression tests: the same value can also be
             # computed geometrically from the (x, y) samples.
@@ -196,8 +196,7 @@ class TrajectoryGenerator:
                 x2, y2, end_angle, current_X,
                 self.max_vel, self.min_vel, self.max_ang_vel,
                 self.max_lin_acc, self.max_ang_acc,
-                start_kappa, end_kappa, self.curvature_weight,
-            )
+                start_kappa, end_kappa)
             
             # Kept for debugging / regression tests: the same value can also be
             # computed geometrically from the (x, y) samples.

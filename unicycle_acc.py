@@ -36,7 +36,6 @@ max_linear_acc = ocp.parameter()
 max_rot_acc = ocp.parameter()
 kappa_start = ocp.parameter()
 kappa_end = ocp.parameter()
-curvature_weight = ocp.parameter()
 # Soft weight for v(0) = w(0) = 0. Set high (e.g. 1e6) to reproduce the
 # original hard-fixed initial state; set to 0 when the curvature soft
 # constraint is active so the OCP can pick a non-zero start velocity.
@@ -82,21 +81,12 @@ ocp.subject_to(ocp.at_t0(theta)==X_0[2])
 ocp.add_objective(
     initial_state_slack_weight * ((ocp.at_t0(w)-X_0[4])**2)    
 )
-# # Soft boundary-curvature penalty. When curvature_weight = 0 this term
-# # disappears from the cost (used by non-curvature-aware call sites).
-# ocp.add_objective(
-#     curvature_weight * ((ocp.at_t0(k) - kappa_start)**2)
-# )
+
 
 # Terminal condition
 ocp.subject_to(ocp.at_tf(x)==final_x)
 ocp.subject_to(ocp.at_tf(y)==final_y)
 ocp.subject_to(ocp.at_tf(theta)==final_angle)
-# # Soft boundary-curvature penalty. When curvature_weight = 0 this term
-# # disappears from the cost (used by non-curvature-aware call sites).
-# ocp.add_objective(
-#     curvature_weight * ((ocp.at_tf(k) - kappa_end)**2)
-# )
 # Constrained end speed
 # ocp.add_objective(
 #     initial_state_slack_weight * ((ocp.at_tf(v)-X_0[3])**2)    
@@ -121,7 +111,7 @@ ocp.method(MultipleShooting(N=Nhor,M=1,intg='rk'))
 
 
 def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_ang_vel, _max_lin_acc, _max_ang_acc,
-                 _kappa_start=None, _kappa_end=None, _curvature_weight=0.0):
+                 _kappa_start=None, _kappa_end=None):
     ocp.set_value(X_0, _x0)
     ocp.set_value(final_x, _xf)
     ocp.set_value(final_y, _yf)
@@ -138,12 +128,10 @@ def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_ang_vel, _max_
     if _kappa_start is None or _kappa_end is None:
         ocp.set_value(kappa_start, 0.0)
         ocp.set_value(kappa_end, 0.0)
-        ocp.set_value(curvature_weight, 0.0)
         ocp.set_value(initial_state_slack_weight, 1.0e6)
     else:
         ocp.set_value(kappa_start, _kappa_start)
         ocp.set_value(kappa_end, _kappa_end)
-        ocp.set_value(curvature_weight, _curvature_weight)
         ocp.set_value(initial_state_slack_weight, 0.0)
 
     sol = ocp.solve()

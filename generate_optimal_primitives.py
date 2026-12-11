@@ -4,6 +4,7 @@ import json
 import logging
 from pathlib import Path
 import time
+import warnings
 
 import constants
 from optimal_generator import OptimalGenerator
@@ -31,7 +32,8 @@ def handle_arg_parsing():
                                                  'Lattice Planner')
     parser.add_argument('--config',
                         type=Path,
-                        default='./config_ackermann.json',
+                        # default='./config_ackermann.json',
+                        default='./config_forklift.json',
                         help='The config file containing the '
                         'parameters to be used')
     parser.add_argument('--output',
@@ -40,6 +42,32 @@ def handle_arg_parsing():
                         help='The output folder')
 
     return parser.parse_args()
+
+def validate_config(config: dict) -> None:
+    motion_model = config.get('motion_model')
+    if 'motion_model' not in config:
+        raise ValueError('Missing required config field: motion_model')
+    if motion_model not in ('ackermann', 'diff', 'omni'):
+        raise ValueError(f'Unsupported motion_model: {motion_model!r}')
+
+    required = {
+        'motion_model', 'grid_resolution', 'stopping_threshold',
+        'num_of_headings', 'max_wavefront_expansion', 'verbosity',
+        'max_vel', 'min_vel', 'max_lin_acc',
+    }
+    optional = {'num_of_curvatures', 'curvature_tolerance', 'curvature_mode'}
+    if motion_model == 'ackermann':
+        required.update({'wheelbase', 'max_steer_ang', 'max_steer_speed'})
+    else:
+        required.update({'turning_radius', 'max_ang_vel', 'max_ang_acc'})
+
+    missing = required - config.keys()
+    if missing:
+        raise ValueError(f"Missing required config fields: {', '.join(sorted(missing))}")
+    extra = config.keys() - required - optional
+    if extra:
+        warnings.warn(f"Unused config fields for {motion_model}: {', '.join(sorted(extra))}",
+                      UserWarning, stacklevel=2)
 
 def read_config(config_path) -> dict:
     """
@@ -59,6 +87,8 @@ def read_config(config_path) -> dict:
     with open(config_path) as config_file:
         config = json.load(config_file)
 
+    validate_config(config)
+
     # # Curvature defaults keep existing configs backward-compatible.
     # config.setdefault('curvature_enabled', True)
     # config.setdefault('curvature_mode', 'strict')
@@ -71,8 +101,13 @@ def read_config(config_path) -> dict:
     # symmetric uniform catalog in +/- 1/turning_radius. Even N is promoted
     # to N+1 inside OptimalGenerator with a warning.
     config.setdefault('num_of_curvatures', None)
-    config.setdefault('curvature_weight', 100.0)
     config.setdefault('curvature_tolerance', 0.1)
+    
+    if config['motion_model'] == 'ackermann':
+        wheelbase = config['wheelbase']
+        max_steer_ang = config['max_steer_ang']
+        turning_radius = wheelbase / np.tan(max_steer_ang)
+        config['turning_radius'] = turning_radius
 
     return config
 

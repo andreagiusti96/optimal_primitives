@@ -10,7 +10,6 @@
     "max_lin_acc": 0.1,
     "max_ang_acc": 0.1,
     "num_of_curvatures": null,
-    "curvature_weight": 100.0,
     "curvature_tolerance": 0.1,
     "max_wavefront_expansion": 3,
     "verbosity": 1

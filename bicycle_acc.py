@@ -26,23 +26,20 @@ delta = ocp.state() # steering angle [rad]
 v_dot = ocp.control()     # linear acceleration [m/s^2]
 delta_dot = ocp.control() # steering rate [rad/s]
 
-X_0 = ocp.parameter(nx)
-final_x = ocp.parameter()
-final_y = ocp.parameter()
-final_angle = ocp.parameter()
-upper_speed = ocp.parameter()
-lower_speed = ocp.parameter()
-max_steer_speed = ocp.parameter()
-max_linear_acc = ocp.parameter()
-max_steering_angle = ocp.parameter()
-kappa_start = ocp.parameter()
-kappa_end = ocp.parameter()
-curvature_weight = ocp.parameter()
-L = ocp.parameter()     # wheelbase of the bicycle
-# Soft weight for v(0) = w(0) = 0. Set high (e.g. 1e6) to reproduce the
-# original hard-fixed initial state; set to 0 when the curvature soft
-# constraint is active so the OCP can pick a non-zero start velocity.
-initial_state_slack_weight = ocp.parameter()
+X_0 = ocp.parameter(nx)             # initial state vector [x, y, theta, v, delta]
+final_x = ocp.parameter()           # final x position [m]
+final_y = ocp.parameter()           # final y position [m]
+final_angle = ocp.parameter()       # final heading angle [rad]
+upper_speed = ocp.parameter()       # upper speed limit [m/s]
+lower_speed = ocp.parameter()       # lower speed limit [m/s]
+max_steer_speed = ocp.parameter()   # maximum steering rate [rad/s]  
+max_linear_acc = ocp.parameter()    # maximum linear acceleration [m/s^2]
+max_steering_angle = ocp.parameter()# maximum steering angle [rad]
+kappa_start_min = ocp.parameter()   # minimum initial curvature [rad/m]
+kappa_start_max = ocp.parameter()   # maximum initial curvature [rad/m]
+kappa_end_min = ocp.parameter()     # minimum final curvature [rad/m]
+kappa_end_max = ocp.parameter()     # maximum final curvature [rad/m]
+L = ocp.parameter()                 # wheelbase of the bicycle [m]
 
 # Regularised geometric curvature [rad/m].
 k = (v/L)*tan(delta) / sqrt(v**2 + CURVATURE_EPS**2)
@@ -62,28 +59,23 @@ ocp.set_der(delta, delta_dot)
 
 # Box constraints on the states and controls
 ocp.subject_to( (-max_linear_acc <= v_dot) <= max_linear_acc )
-# ocp.subject_to( (-1e-9 <= v_dot) <= 1e-9 )  # const velocity
 ocp.subject_to( (lower_speed <= v) <= upper_speed )
 ocp.subject_to( (-max_steering_angle <= delta) <= max_steering_angle )
 ocp.subject_to( (-max_steer_speed <= delta_dot) <= max_steer_speed )
-# ocp.subject_to( (-100 <= k_dot) <= 100 )
 
 
 # Initial condition
 ocp.subject_to(ocp.at_t0(x)==X_0[0])
 ocp.subject_to(ocp.at_t0(y)==X_0[1])
 ocp.subject_to(ocp.at_t0(theta)==X_0[2])
-# ocp.subject_to(ocp.at_t0(v)==X_0[3])
-# ocp.subject_to(ocp.at_t0(delta)==X_0[4])
-ocp.subject_to(ocp.at_t0(k)==kappa_start)
+ocp.subject_to((kappa_start_min <= ocp.at_t0(k)) <= kappa_start_max)
 
 
 # Terminal condition
 ocp.subject_to(ocp.at_tf(x)==final_x)
 ocp.subject_to(ocp.at_tf(y)==final_y)
 ocp.subject_to(ocp.at_tf(theta)==final_angle)
-# ocp.subject_to(ocp.at_tf(delta)==X_0[4])
-ocp.subject_to(ocp.at_tf(k)==kappa_end)
+ocp.subject_to((kappa_end_min <= ocp.at_tf(k)) <= kappa_end_max)
 
 ocp.add_objective(ocp.T)
 ocp.add_objective(ocp.integral(delta_dot**2)*1.0)
@@ -100,8 +92,8 @@ ocp.method(MultipleShooting(N=Nhor,M=1,intg='rk'))
 
 
 
-def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_ang_vel, _max_lin_acc, _max_ang_acc, _wheelbase, _max_steer_ang, _max_steer_speed,
-                 _kappa_start=None, _kappa_end=None, _curvature_weight=0.0):
+def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_lin_acc, _wheelbase, _max_steer_ang, _max_steer_speed,
+                 _kappa_start=None, _kappa_end=None):
     
     ocp.set_value(X_0, _x0)
     ocp.set_value(final_x, _xf)
@@ -114,19 +106,12 @@ def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_ang_vel, _max_
     ocp.set_value(L, _wheelbase)
     ocp.set_value(max_steering_angle, _max_steer_ang)
     
-    # Disable the soft penalty when either target is unspecified; in that
-    # case also re-tighten the soft v(0)=w(0)=0 constraint so behavior
-    # matches the original OCP.
-    if _kappa_start is None or _kappa_end is None:
-        ocp.set_value(kappa_start, 0.0)
-        ocp.set_value(kappa_end, 0.0)
-        ocp.set_value(curvature_weight, 0.0)
-        ocp.set_value(initial_state_slack_weight, 1.0e6)
-    else:
-        ocp.set_value(kappa_start, _kappa_start)
-        ocp.set_value(kappa_end, _kappa_end)
-        ocp.set_value(curvature_weight, _curvature_weight)
-        ocp.set_value(initial_state_slack_weight, 0.0)
+    # Set initial/final curvatures if provided, otherwise leave free
+    max_curvature = abs(np.tan(_max_steer_ang) / _wheelbase) + 1.0
+    ocp.set_value(kappa_start_min, -max_curvature if _kappa_start is None else _kappa_start)
+    ocp.set_value(kappa_start_max, max_curvature if _kappa_start is None else _kappa_start)
+    ocp.set_value(kappa_end_min, -max_curvature if _kappa_end is None else _kappa_end)
+    ocp.set_value(kappa_end_max, max_curvature if _kappa_end is None else _kappa_end)
         
     # Solve the optimal control problem and extract the solution
     sol = ocp.solve()
