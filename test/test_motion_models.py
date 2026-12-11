@@ -3,6 +3,9 @@ import json
 from pathlib import Path
 import sys
 import unittest
+import warnings
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -17,6 +20,7 @@ from bicycle_acc import return_poses
 from unicycle_acc import return_poses as return_unicycle_poses
 from omni_acc import return_poses as return_omni_poses
 from generate_optimal_primitives import read_config, validate_config
+from optimal_generator import OptimalGenerator
 from trajectory_generator import TrajectoryGenerator
 
 
@@ -26,6 +30,50 @@ class MotionModelTests(unittest.TestCase):
         'unicycle': (unicycle_acc.return_poses, (1.0, 0.2, 1.0, 0.1, 0.1), 5),
         'omni': (omni_acc.return_poses, (1.0, -1.0, 1.0, 0.1, 0.1), 6),
     }
+
+    def test_infeasible_in_place_turns_do_not_stop_generation(self):
+        path = SimpleNamespace(xs=np.zeros(2), ys=np.zeros(2), yaws=np.zeros(2))
+        create_path = Mock(side_effect=[
+            RuntimeError('infeasible left'), (path, 0.0),
+            RuntimeError('infeasible right'), (path, 0.0), (path, 0.0),
+        ])
+        generator = OptimalGenerator.__new__(OptimalGenerator)
+        generator.trajectory_generator = SimpleNamespace(_create_path=create_path)
+        spanning_set = {0.0: [], 1.0: [], 2.0: []}
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = generator._add_in_place_turns(spanning_set)
+
+        self.assertIs(result, spanning_set)
+        self.assertEqual(create_path.call_count, 5)
+        self.assertEqual([len(result[angle]) for angle in (0.0, 1.0, 2.0)], [0, 1, 2])
+        self.assertTrue(result[1.0][0].parameters.left_turn)
+        self.assertTrue(result[2.0][0].parameters.left_turn)
+        self.assertFalse(result[2.0][1].parameters.left_turn)
+        self.assertEqual(len(caught), 0)
+
+    def test_in_place_turn_paths_match_heading_targets(self):
+        def create_path(x, y, end_angle, start_angle):
+            path = SimpleNamespace(
+                xs=np.zeros(2), ys=np.zeros(2),
+                yaws=np.array([start_angle, end_angle]),
+            )
+            return path, 0.0
+
+        generator = OptimalGenerator.__new__(OptimalGenerator)
+        generator.trajectory_generator = SimpleNamespace(_create_path=create_path)
+        spanning_set = {0.0: [], 1.0: [], 2.0: []}
+
+        result = generator._add_in_place_turns(spanning_set)
+
+        for start_angle, left_angle, right_angle in (
+            (0.0, 1.0, 2.0), (1.0, 2.0, 0.0), (2.0, 0.0, 1.0),
+        ):
+            left, right = result[start_angle]
+            for trajectory, expected in ((left, left_angle), (right, right_angle)):
+                self.assertEqual(trajectory.parameters.end_angle, expected)
+                self.assertEqual(trajectory.path.yaws[-1], expected)
 
     def test_outputs_and_boundary_values(self):
         final_x, final_y, final_angle = 3.0, 0.75, np.arctan(0.5)

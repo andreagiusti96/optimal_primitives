@@ -44,8 +44,9 @@ def handle_arg_parsing():
                                                  'Lattice Planner')
     parser.add_argument('--config',
                         type=Path,
-                        # default='./config_ackermann.json',
-                        default='./config_forklift.json',
+                        # default='./config_omni.json',
+                        # default='./config_diff.json',
+                        default='./config_ackermann.json',
                         help='The config file containing the '
                         'parameters to be used')
     parser.add_argument('--output',

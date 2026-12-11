@@ -332,17 +332,11 @@ class PrimitivesAnalyzer:
 # 1) Analyze all dataset
 
 # Load primitives
-# primitives_path = r"outputs\omni_primitives\primitives.json"
+primitives_path = r"outputs\omni_primitives_opt\omni_primitives_wcurv.json"
 
-# primitives_path = r"outputs\diff_primitives\primitives.json"
-# primitives_path = r"outputs\diff_primitives\diff_primitives_wcurv.json"
-# primitives_path = r"outputs\diff_primitives\diff_primitives_wcurv_resample.json"
-# primitives_path = r"outputs\diff_primitives\diff_primitives_wcurv_downsamp4.json"
-# primitives_path = r"outputs\diff_primitives_cc\diff_primitives_wcurv.json"
-# primitives_path = r"outputs\diff_primitives_constvel\diff_primitives_wcurv_constvel.json"
-# primitives_path = r"outputs\diff_primitives_opt\diff_primitives_wcurv.json"
+primitives_path = r"outputs\diff_primitives_opt\diff_primitives_wcurv.json"
 
-primitives_path = r"outputs\ackermann_primitives_opt\ackermann_primitives_wcurv.json"
+# primitives_path = r"outputs\ackermann_primitives_opt\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_freekf_constvel\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_freevel\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_freevel_steerpen\ackermann_primitives_wcurv.json"
@@ -354,7 +348,7 @@ primitives_path = r"outputs\ackermann_primitives_opt\ackermann_primitives_wcurv.
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_constvel_steerpenlim\ackermann_primitives_wcurv.json"
 # primitives_path = r"outputs\ackermann_primitives_opt_multikf_constvel_steerpenlim_boundvel\ackermann_primitives_wcurv.json"
 
-primitives_path = r"outputs\forklift_primitives_classic\ackermann_primitives.json"
+# primitives_path = r"outputs\forklift_primitives_classic\ackermann_primitives.json"
 
 analyzer = PrimitivesAnalyzer(primitives_path)
 

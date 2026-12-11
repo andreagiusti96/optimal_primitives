@@ -135,12 +135,14 @@ def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_ang_vel, _max_
     ocp.set_value(max_linear_acc, _max_lin_acc)
     ocp.set_value(max_rot_acc, _max_ang_acc)
 
+    # Set initial/final curvature if given, otherwise leave curvature free
     max_curvature = abs(_max_ang_vel) / CURVATURE_EPS + np.sqrt(2) * abs(_max_lin_acc) / CURVATURE_EPS**2
     ocp.set_value(kappa_start_min, -max_curvature if _kappa_start is None else _kappa_start)
     ocp.set_value(kappa_start_max, max_curvature if _kappa_start is None else _kappa_start)
     ocp.set_value(kappa_end_min, -max_curvature if _kappa_end is None else _kappa_end)
     ocp.set_value(kappa_end_max, max_curvature if _kappa_end is None else _kappa_end)
 
+    # solve the optimal control problem
     sol = ocp.solve()
     tsol, xsol = sol.sample(x, grid='control')
     _, ysol = sol.sample(y, grid='control')

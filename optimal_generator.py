@@ -748,37 +748,45 @@ class OptimalGenerator:
             prev_angle = all_angles[prev_angle_idx]
             next_angle = all_angles[next_angle_idx]
 
-            left_trajectory_path, left_trajectory_length = self.trajectory_generator._create_path(0.0, 0.0, next_angle, start_angle)
-            # In-place turn has zero displacement; the OCP-reported k is
-            # meaningless (division by ~eps). Replace with zeros.
-            left_trajectory_path = Path(
-                left_trajectory_path.xs, left_trajectory_path.ys,
-                left_trajectory_path.yaws, np.zeros_like(left_trajectory_path.xs),
-            )
-            left_trajectory_parameters = TrajectoryParameters(
-                turning_radius=0.0, end_point=np.array([0, 0]),
-                start_angle=start_angle, end_angle=next_angle, left_turn=True,
-                total_length=0.0, straight_length=0.0,
-                target_start_kappa=0.0, target_end_kappa=0.0,
-            )
-            left_trajectory = Trajectory(left_trajectory_path, left_trajectory_parameters)
+            try:
+                left_trajectory_path, left_trajectory_length = self.trajectory_generator._create_path(0.0, 0.0, next_angle, start_angle)
+            except RuntimeError as error:
+                # warnings.warn(f'Could not generate left in-place turn from {start_angle}: {error}', stacklevel=2)
+                continue
+            else:
+                # In-place turn has zero displacement; the OCP-reported k is
+                # meaningless (division by ~eps). Replace with zeros.
+                left_trajectory_path = Path(
+                    left_trajectory_path.xs, left_trajectory_path.ys,
+                    left_trajectory_path.yaws, np.zeros_like(left_trajectory_path.xs),
+                )
+                left_trajectory_parameters = TrajectoryParameters(
+                    turning_radius=0.0, end_point=np.array([0, 0]),
+                    start_angle=start_angle, end_angle=next_angle, left_turn=True,
+                    total_length=0.0, straight_length=0.0,
+                    target_start_kappa=0.0, target_end_kappa=0.0,
+                )
+                left_trajectory = Trajectory(left_trajectory_path, left_trajectory_parameters)
+                spanning_set[start_angle].append(left_trajectory)
 
-
-            right_trajectory_path, right_trajectory_length = self.trajectory_generator._create_path(0.0, 0.0, next_angle, start_angle)
-            right_trajectory_path = Path(
-                right_trajectory_path.xs, right_trajectory_path.ys,
-                right_trajectory_path.yaws, np.zeros_like(right_trajectory_path.xs),
-            )
-            right_trajectory_parameters = TrajectoryParameters(
-                turning_radius=0.0, end_point=np.array([0, 0]),
-                start_angle=start_angle, end_angle=prev_angle, left_turn=False,
-                total_length=0.0, straight_length=0.0,
-                target_start_kappa=0.0, target_end_kappa=0.0,
-            )
-            right_trajectory = Trajectory(right_trajectory_path, right_trajectory_parameters)
-
-            spanning_set[start_angle].append(left_trajectory)
-            spanning_set[start_angle].append(right_trajectory)
+            try:
+                right_trajectory_path, right_trajectory_length = self.trajectory_generator._create_path(0.0, 0.0, prev_angle, start_angle)
+            except RuntimeError as error:
+                # warnings.warn(f'Could not generate right in-place turn from {start_angle}: {error}', stacklevel=2)
+                continue
+            else:
+                right_trajectory_path = Path(
+                    right_trajectory_path.xs, right_trajectory_path.ys,
+                    right_trajectory_path.yaws, np.zeros_like(right_trajectory_path.xs),
+                )
+                right_trajectory_parameters = TrajectoryParameters(
+                    turning_radius=0.0, end_point=np.array([0, 0]),
+                    start_angle=start_angle, end_angle=prev_angle, left_turn=False,
+                    total_length=0.0, straight_length=0.0,
+                    target_start_kappa=0.0, target_end_kappa=0.0,
+                )
+                right_trajectory = Trajectory(right_trajectory_path, right_trajectory_parameters)
+                spanning_set[start_angle].append(right_trajectory)
 
         return spanning_set
     
