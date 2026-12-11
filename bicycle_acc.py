@@ -1,3 +1,5 @@
+"""Optimal trajectory generation for an accelerating bicycle model."""
+
 from rockit import *
 from casadi import *
 
@@ -94,6 +96,48 @@ ocp.method(MultipleShooting(N=Nhor,M=1,intg='rk'))
 
 def return_poses(_xf, _yf, _thetaf, _x0, _max_vel, _min_vel, _max_lin_acc, _wheelbase, _max_steer_ang, _max_steer_speed,
                  _kappa_start=None, _kappa_end=None):
+    """Solve the bicycle trajectory optimization and return the resulting poses.
+
+    Parameters
+    ----------
+    _xf : float
+        Terminal x position in meters.
+    _yf : float
+        Terminal y position in meters.
+    _thetaf : float
+        Terminal heading angle in radians.
+    _x0 : array-like
+        Initial state ``[x, y, theta, v, delta]``.
+    _max_vel : float
+        Upper longitudinal speed limit in meters per second.
+    _min_vel : float
+        Lower longitudinal speed limit in meters per second.
+    _max_lin_acc : float
+        Maximum longitudinal acceleration in meters per second squared.
+    _wheelbase : float
+        Bicycle wheelbase in meters.
+    _max_steer_ang : float
+        Maximum steering angle in radians.
+    _max_steer_speed : float
+        Maximum steering rate in radians per second.
+    _kappa_start : float, optional
+        Required initial geometric curvature in inverse meters.
+    _kappa_end : float, optional
+        Required terminal geometric curvature in inverse meters.
+
+    Returns
+    -------
+    xsol : numpy.ndarray
+        Sampled x positions in meters.
+    ysol : numpy.ndarray
+        Sampled y positions in meters.
+    thetasol : numpy.ndarray
+        Sampled heading angles in radians.
+    ksol : numpy.ndarray
+        Sampled geometric curvatures in inverse meters.
+    total_d : float
+        Total path length in meters.
+    """
     
     ocp.set_value(X_0, _x0)
     ocp.set_value(final_x, _xf)
