@@ -49,8 +49,10 @@ class OptimalGenerator:
         if self.curvatures is not None and len(self.curvatures) > 1:
             spacings = np.diff(self.curvatures)
             self.CURVATURE_THRESHOLD = 0.5 * float(np.min(spacings))
+        elif self.curvatures is not None:
+            self.CURVATURE_THRESHOLD = 1.0 / self.turning_radius
         else:
-            self.CURVATURE_THRESHOLD = 0.0
+            self.CURVATURE_THRESHOLD = np.inf
 
         self.DISTANCE_THRESHOLD = 0.5 * self.grid_resolution
         self.ROTATION_THRESHOLD = 0.5 * (2 * np.pi / self.num_of_headings)
